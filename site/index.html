@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kamar RS Banyumas</title>
+<meta name="description" content="Ketersediaan tempat tidur semua rumah sakit di Kabupaten Banyumas dalam satu halaman.">
+<style>
+:root{color-scheme:light dark;--page:#f9f9f7;--card:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--line:#dedcd4;--track:#cde2fb;--fill:#2a78d6;--bad:#b42323;--warnbg:#fff3d6}
+@media(prefers-color-scheme:dark){:root{--page:#0d0d0d;--card:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--line:#383835;--track:#184f95;--fill:#6da7ec;--bad:#ff8f8f;--warnbg:#3a2e10}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:auto;padding:24px 16px 48px}
+h1{font-size:24px;line-height:1.2;margin:0 0 4px;text-wrap:balance}
+p{margin:0}.muted{color:var(--ink2)}a{color:inherit}
+#warn{background:var(--warnbg);border-radius:8px;padding:10px 12px;margin-top:14px}
+#sum{display:flex;flex-wrap:wrap;gap:8px 32px;margin:20px 0}
+#sum b{font-size:28px;line-height:1.1;display:block}
+form{position:sticky;top:0;z-index:1;background:var(--page);display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:16px}
+input[type=search],select{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;min-width:0}
+input[type=search]{flex:1 1 180px}select{flex:0 1 auto;max-width:100%}
+label{display:flex;gap:8px;align-items:center;min-height:42px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--fill)}
+:focus-visible{outline:2px solid var(--fill);outline-offset:2px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:16px;align-items:start}
+article{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+header.rs{display:flex;justify-content:space-between;gap:16px}
+h2{font-size:17px;line-height:1.25;margin:0 0 4px}
+.tot{text-align:right;flex:none}.tot b{font-size:26px;line-height:1;display:block}.small{font-size:13px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th{font-size:13px;font-weight:500;color:var(--ink2);text-align:left;padding:4px 0}
+td{border-top:1px solid var(--line);padding:7px 0;vertical-align:top;overflow-wrap:anywhere}
+th:not(:first-child),td:not(:first-child){text-align:right;padding-left:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.full{color:var(--bad)}td b{font-size:16px}
+.bar{height:4px;border-radius:4px;background:var(--track);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--fill);border-radius:4px}
+details{margin-top:12px}summary{cursor:pointer;padding:6px 0}
+.links{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px}
+footer{margin-top:28px;max-width:75ch}
+</style>
+</head>
+<body><main>
+<h1>Ketersediaan kamar RS di Kabupaten Banyumas</h1>
+<p class="muted" id="upd">Memuat data…</p>
+<p id="warn" role="status" hidden></p>
+<div id="sum"></div>
+<form id="f" onsubmit="return false">
+<input type="search" id="q" placeholder="Cari rumah sakit" aria-label="Cari rumah sakit">
+<select id="k" aria-label="Jenis kamar"><option value="">Semua jenis kamar</option></select>
+<select id="s" aria-label="Urutkan"><option value="kosong">Kosong terbanyak</option><option value="nama">Nama RS</option></select>
+<label><input type="checkbox" id="a"> Hanya yang kosong</label>
+</form>
+<div id="list" aria-live="polite"></div>
+<footer class="muted small">Sumber: <a href="https://keslan.kemkes.go.id/app/siranap/rumah_sakit?jenis=2&amp;propinsi=33prop&amp;kabkota=3302">SIRANAP Kementerian Kesehatan</a>, diambil berkala. Bukan situs resmi. Hubungi rumah sakit untuk memastikan sebelum berangkat.</footer>
+</main>
+<script>
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const sum=(a,k)=>a.reduce((n,r)=>n+(r[k]||0),0),http=u=>/^https?:/.test(u||'')?u:'';
+const when=u=>new Date(u).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'});
+let D;
+const wards=w=>w.length?`<details><summary>Rincian ${w.length} ruang</summary><table><thead><tr><th>Ruang</th><th>Kelas</th><th>Kosong</th></tr></thead><tbody>${w.map(x=>`<tr><td>${esc(x.nama)}</td><td>${esc(x.kelas)}</td><td>${x.kosong}</td></tr>`).join('')}</tbody></table></details>`:'';
+function draw(){
+  const opened=new Set([...document.querySelectorAll('article:has(details[open])')].map(e=>e.dataset.k));
+  const q=$('q').value.trim().toLowerCase(),k=$('k').value,only=$('a').checked;
+  const rows=D.hospitals.filter(h=>h.nama.toLowerCase().includes(q)).map(h=>({...h,view:h.rooms.filter(r=>(!k||r.nama===k)&&(!only||r.kosong>0))}))
+    .filter(h=>h.view.length||(!k&&!only));
+  rows.sort((a,b)=>($('s').value==='nama'?0:sum(b.view,'kosong')-sum(a.view,'kosong'))||a.nama.localeCompare(b.nama,'id'));
+  const all=rows.flatMap(h=>h.view);
+  $('sum').innerHTML=[[sum(all,'kosong'),'tempat tidur kosong'],[sum(all,'total'),'total tempat tidur'],[rows.filter(h=>sum(h.view,'kosong')).length+' / '+rows.length,'RS dengan kamar kosong']].map(([n,t])=>`<div><b>${typeof n==='number'?n.toLocaleString('id'):n}</b><span class="muted">${t}</span></div>`).join('');
+  $('list').innerHTML=rows.map(h=>{
+    const tel=(h.telp||'').replace(/[^\d+]/g,'');
+    return `<article data-k="${esc(h.kode)}"><header class="rs"><div><h2>${esc(h.nama)}</h2><p class="muted small">${esc(h.alamat)}</p></div><div class="tot"><b>${h.view.length?sum(h.view,'kosong'):'–'}</b><span class="muted small">kosong</span></div></header>`+
+    (h.view.length?`<table><thead><tr><th>Jenis kamar</th><th>Kosong</th><th>Total</th></tr></thead><tbody>${h.view.map(r=>`<tr><td>${esc(r.nama)}<div class="muted small">Diperbarui ${when(r.update)}</div><div class="bar" aria-hidden="true"><i style="width:${r.total?Math.min(100,r.kosong/r.total*100):0}%"></i></div></td><td>${r.kosong>0?`<b>${r.kosong}</b>`:'<span class="full">Penuh</span>'}</td><td>${r.total}</td></tr>`).join('')}</tbody></table>`:`<p class="muted" style="margin-top:12px">${h.error?'Rincian kamar gagal diambil.':'Tidak ada rincian kamar di SIRANAP.'}</p>`)+
+    wards(h.wards.filter(w=>(!k||w.kelas===k)&&(!only||w.kosong>0)))+
+    `<div class="links small">${tel.length>5?`<a href="tel:${tel}">Telepon ${esc(h.telp)}</a>`:''}${http(h.url)?`<a href="${esc(h.url)}">Lihat di SIRANAP</a>`:''}</div></article>`}).join('')||'<p>Tidak ada kamar yang cocok. Ubah pencarian atau filter.</p>';
+  document.querySelectorAll('article').forEach(e=>{const d=e.querySelector('details');if(d&&opened.has(e.dataset.k))d.open=true});
+}
+async function load(){
+  try{
+    const r=await fetch('data/beds.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw 0;
+    D=await r.json();const t=new Date(D.updated),age=(Date.now()-t)/6e4;
+    $('upd').textContent='Data diambil '+t.toLocaleString('id-ID',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Jakarta'})+' WIB';
+    $('warn').hidden=age<180;$('warn').textContent='Data ini sudah lebih dari 3 jam. Kondisi kamar mungkin sudah berubah.';
+    const cur=$('k').value;$('k').length=1;
+    [...new Set(D.hospitals.flatMap(h=>h.rooms.map(r=>r.nama)))].sort((a,b)=>a.localeCompare(b,'id')).forEach(n=>$('k').add(new Option(n,n)));
+    $('k').value=cur;if($('k').selectedIndex<0)$('k').value='';
+    draw();
+  }catch{if(!D)$('upd').textContent='Data belum tersedia. Coba muat ulang beberapa saat lagi.'}
+}
+$('f').addEventListener('input',()=>D&&draw());load();setInterval(load,3e5);
+</script></body></html>
